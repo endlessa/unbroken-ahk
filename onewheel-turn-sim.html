@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onewheel GT Rally XL – Cone Turn Radius Sim</title>
+<style>
+  :root {
+    --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e6e8ec; --muted:#9aa1ad;
+    --accent:#ff8a3d; --accent2:#4fb3ff; --good:#5bd18b; --warn:#ffcc4d; --bad:#ff5d5d;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:18px 22px 6px; }
+  h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  .wrap { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 22px 28px; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .panel h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .ctl { margin-bottom:12px; }
+  .ctl label { display:flex; justify-content:space-between; font-size:13px; margin-bottom:3px; }
+  .ctl label b { color:var(--accent); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .units { display:flex; gap:6px; margin-bottom:12px; }
+  .units button { flex:1; padding:6px; background:#222733; color:var(--text); border:1px solid var(--line); border-radius:6px; cursor:pointer; }
+  .units button.on { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
+  details { margin-top:6px; }
+  summary { cursor:pointer; color:var(--muted); font-size:13px; margin-bottom:8px; }
+  .main { display:grid; gap:16px; min-width:0; }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:10px; }
+  .stat { background:#11141a; border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .stat .k { color:var(--muted); font-size:12px; }
+  .stat .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .stat .s { color:var(--muted); font-size:12px; }
+  .stat.big .v { color:var(--accent); font-size:28px; }
+  .views { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 1100px) { .views { grid-template-columns: 1fr; } }
+  canvas { width:100%; display:block; background:#11141a; border-radius:8px; border:1px solid var(--line); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:13px; }
+  th, td { padding:6px 8px; text-align:right; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:500; }
+  tr.cur td { background:rgba(255,138,61,.12); color:var(--accent); }
+  tr.scrape td { color:var(--bad); }
+  .note { color:var(--muted); font-size:12px; margin-top:8px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; }
+  .b-good { background:rgba(91,209,139,.15); color:var(--good); }
+  .b-warn { background:rgba(255,204,77,.15); color:var(--warn); }
+  .b-bad  { background:rgba(255,93,93,.15); color:var(--bad); }
+  code { background:#222733; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Onewheel GT Rally XL — Cone Turn Radius Sim</h1>
+  <p>Tilt the board onto its rail and the round tire rolls like a cone. This works out the circle that cone traces, then what the rider has to do to hold it at speed.</p>
+</header>
+
+<div class="wrap">
+  <!-- CONTROLS -->
+  <div class="panel">
+    <div class="units">
+      <button id="uImp" class="on">Imperial</button>
+      <button id="uMet">Metric</button>
+    </div>
+
+    <h2>Carve</h2>
+    <div class="ctl"><label>Board tilt (rail angle) <b id="oTilt"></b></label>
+      <input id="tilt" type="range" min="2" max="45" step="0.5" value="12"></div>
+    <div class="ctl"><label>Speed <b id="oSpeed"></b></label>
+      <input id="speed" type="range" min="0" max="22" step="0.5" value="6"></div>
+
+    <h2>Rider</h2>
+    <div class="ctl"><label>Height <b id="oHeight"></b></label>
+      <input id="height" type="range" min="140" max="205" step="1" value="178"></div>
+    <div class="ctl"><label>Weight <b id="oWeight"></b></label>
+      <input id="weight" type="range" min="40" max="150" step="1" value="82"></div>
+    <div class="ctl"><label>Stance <b id="oStance"></b></label>
+      <input id="stance" type="range" min="0" max="1" step="1" value="0"></div>
+
+    <details>
+      <summary>Board &amp; tire specs (change if yours differ)</summary>
+      <div class="ctl"><label>Tire diameter <b id="oTireD"></b></label>
+        <input id="tireD" type="range" min="10" max="13" step="0.1" value="11.5"></div>
+      <div class="ctl"><label>Tire width <b id="oTireW"></b></label>
+        <input id="tireW" type="range" min="5" max="8" step="0.1" value="6.5"></div>
+      <div class="ctl"><label>Tread crown radius <b id="oCrown"></b></label>
+        <input id="crown" type="range" min="2" max="8" step="0.1" value="3.4"></div>
+      <div class="ctl"><label>Tire squish under load <b id="oSquish"></b></label>
+        <input id="squish" type="range" min="0" max="1" step="0.05" value="0.3"></div>
+      <div class="ctl"><label>Rail-scrape tilt limit <b id="oScrape"></b></label>
+        <input id="scrape" type="range" min="20" max="45" step="0.5" value="32"></div>
+      <div class="ctl"><label>Deck height above ground <b id="oDeck"></b></label>
+        <input id="deck" type="range" min="4" max="9" step="0.1" value="6.0"></div>
+      <div class="ctl"><label>Board weight <b id="oBoardW"></b></label>
+        <input id="boardW" type="range" min="12" max="25" step="0.5" value="16.3"></div>
+      <div class="ctl"><label>Real-world carve efficiency <b id="oEff"></b></label>
+        <input id="eff" type="range" min="0.15" max="1" step="0.01" value="0.35"></div>
+      <p class="note" style="margin-top:-6px">1.00 = a rigid cone with no scrub. A real squishy tire flattens and slips, so it carves wider. To calibrate, carve a full circle at a known tilt, measure it, and adjust this until the radius matches.</p>
+      <div class="ctl"><label>Grip (friction μ) <b id="oMu"></b></label>
+        <input id="mu" type="range" min="0.3" max="1.1" step="0.05" value="0.75"></div>
+      <p class="note">Defaults are approximate GT‑class numbers (11.5×6.5‑6 tire, ~36 lb board). They aren't official "XL" specs, so set them to match your board.</p>
+    </details>
+  </div>
+
+  <!-- OUTPUT -->
+  <div class="main">
+    <div class="panel">
+      <div class="stats">
+        <div class="stat big"><div class="k">Turn radius (estimated, real)</div><div class="v" id="sR"></div><div class="s" id="sD"></div></div>
+        <div class="stat"><div class="k">Natural carve speed</div><div class="v" id="sVbal"></div><div class="s">body lean = board tilt</div></div>
+        <div class="stat"><div class="k">Grip-limit speed</div><div class="v" id="sVmax"></div><div class="s">tire starts to slide</div></div>
+        <div class="stat"><div class="k">Body lean needed</div><div class="v" id="sLean"></div><div class="s" id="sLeanS"></div></div>
+        <div class="stat"><div class="k">Lateral load</div><div class="v" id="sG"></div><div class="s" id="sF"></div></div>
+        <div class="stat"><div class="k">Status</div><div class="v" style="font-size:15px;padding-top:6px" id="sStatus"></div><div class="s" id="sEdge"></div></div>
+      </div>
+    </div>
+
+    <div class="views">
+      <div class="panel"><h2>Top view — the carve circle</h2><canvas id="cTop" height="380"></canvas></div>
+      <div class="panel"><h2>Rear view — tilt, cone line &amp; rider lean</h2><canvas id="cRear" height="380"></canvas></div>
+    </div>
+
+    <div class="panel"><h2>Radius vs. tilt angle</h2><canvas id="cCurve" height="230"></canvas></div>
+
+    <div class="panel">
+      <h2>Radius at set angles</h2>
+      <table id="tbl"><thead></thead><tbody></tbody></table>
+      <p class="note">
+        <b>How the math works.</b> The tire is treated as a torus: its centre circle has radius <code>a = r − ρ</code> (r = loaded tire radius, ρ = tread crown radius).
+        Tilt it by θ and it rolls like a cone whose tip sits where the axle line meets the ground. The distance from the contact patch to that tip is the carve radius:
+        <code>R = (a + ρ·cos θ) / sin θ</code>.
+        To hold that circle at speed v, the rider's combined centre of mass has to lean by <code>φ = atan(v² / gR)</code>. The "natural" speed is the one where φ equals θ.
+        Sliding starts above <code>v = √(μ·g·R)</code>.
+        A real tire flattens, scrubs and slips, so it doesn't follow that ideal cone exactly. The estimated real radius is <code>R / efficiency</code> (default 0.35, a rough figure you can calibrate).
+        It's the passive, rail-only radius. Twisting the board with your feet and letting the nose slip can turn it tighter.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const G = 9.80665, IN = 0.0254, LB = 0.45359237, MPH = 0.44704;
+  let metric = false;
+
+  const ids = ['tilt','speed','height','weight','stance','tireD','tireW','crown','squish','scrape','deck','boardW','eff','mu'];
+  const el = Object.fromEntries(ids.map(i => [i, $(i)]));
+
+  $('uImp').onclick = () => { metric = false; $('uImp').classList.add('on'); $('uMet').classList.remove('on'); update(); };
+  $('uMet').onclick = () => { metric = true;  $('uMet').classList.add('on'); $('uImp').classList.remove('on'); update(); };
+
+  const fmtLen = (m, dec=1) => metric ? `${m.toFixed(dec)} m` : `${(m/0.3048).toFixed(dec)} ft`;
+  const fmtSpd = ms => metric ? `${(ms*3.6).toFixed(1)} km/h` : `${(ms/MPH).toFixed(1)} mph`;
+  const fmtIn  = inch => metric ? `${(inch*2.54).toFixed(1)} cm` : `${inch.toFixed(1)}″`;
+  const fmtKg  = kg => metric ? `${kg.toFixed(0)} kg` : `${(kg/LB).toFixed(0)} lb`;
+  const fmtHt  = cm => { if (metric) return `${cm} cm`; const t = cm/2.54; const f = Math.floor(t/12); return `${f}′ ${Math.round(t - f*12)}″`; };
+  const deg = r => r*180/Math.PI, rad = d => d*Math.PI/180;
+
+  function params() {
+    const p = {};
+    ids.forEach(i => p[i] = parseFloat(el[i].value));
+    return p;
+  }
+
+  // Core geometry: carve radius (meters) for tilt in degrees
+  function geom(p, tiltDeg) {
+    const rider = p.weight, board = p.boardW;
+    // Loaded radius: heavier rider squishes the tire a bit (≈ up to 0.35" at 150 kg, scaled by squish slider)
+    const defl = p.squish * 0.35 * ((rider + board) / 100);
+    const r = p.tireD/2 - defl;                        // inches
+    const rho = Math.min(p.crown, r - 0.5);
+    const a = r - rho;
+    const th = rad(Math.max(tiltDeg, 0.01));
+    const R_in = (a + rho*Math.cos(th)) / Math.sin(th);
+    // Contact stays on the tread while the crown arc covers the angle
+    const half = p.tireW/2;
+    const treadLimit = half >= rho ? 90 : deg(Math.asin(half/rho));
+    return { R: R_in*IN / p.eff, Rideal: R_in*IN, r, rho, a, th, defl, treadLimit };
+  }
+
+  function dyn(p, g, v) {
+    const R = g.R;
+    const latA = v*v / R;
+    const phi = Math.atan(latA / G);
+    const vbal = Math.sqrt(G * R * Math.tan(g.th));  // speed where CoM lean equals board tilt
+    const vmax = Math.sqrt(p.mu * G * R);
+    // Combined CoM height: rider CoM ≈ 0.56 × height above deck; board CoM ≈ axle height
+    const hRider = p.deck*IN + 0.56 * p.height/100;
+    const hBoard = (p.tireD/2)*IN;
+    const m = p.weight + p.boardW;
+    const hCom = (p.weight*hRider + p.boardW*hBoard) / m;
+    const shift = hCom * Math.tan(phi);               // sideways hip/CoM shift vs contact patch
+    const F = m * latA;                               // N
+    return { latA, phi, vbal, vmax, hCom, shift, F, m };
+  }
+
+  function update() {
+    const p = params();
+    const vms = p.speed * MPH; // slider is mph internally; shown as km/h in metric
+    const g = geom(p, p.tilt);
+    const d = dyn(p, g, vms);
+
+    // labels
+    $('oTilt').textContent = `${p.tilt.toFixed(1)}°`;
+    $('oSpeed').textContent = fmtSpd(vms);
+    $('oHeight').textContent = fmtHt(p.height);
+    $('oWeight').textContent = fmtKg(p.weight);
+    $('oStance').textContent = p.stance ? 'Heelside turn' : 'Toeside turn';
+    $('oTireD').textContent = fmtIn(p.tireD);
+    $('oTireW').textContent = fmtIn(p.tireW);
+    $('oCrown').textContent = fmtIn(p.crown);
+    $('oSquish').textContent = `${Math.round(p.squish*100)}% (−${fmtIn(g.defl)})`;
+    $('oScrape').textContent = `${p.scrape.toFixed(1)}°`;
+    $('oDeck').textContent = fmtIn(p.deck);
+    $('oBoardW').textContent = fmtKg(p.boardW);
+    $('oMu').textContent = p.mu.toFixed(2);
+    $('oEff').textContent = p.eff.toFixed(2);
+
+    // stats
+    $('sR').textContent = fmtLen(g.R);
+    $('sD').textContent = `${fmtLen(g.R*2)} circle · rigid cone ${fmtLen(g.Rideal)}`;
+    $('sVbal').textContent = fmtSpd(d.vbal);
+    $('sVmax').textContent = fmtSpd(d.vmax);
+    $('sLean').textContent = `${deg(d.phi).toFixed(1)}°`;
+    const rel = deg(d.phi) - p.tilt;
+    $('sLeanS').textContent = `CoM shift ${fmtIn(d.shift/IN)} · ${Math.abs(rel) < 1 ? 'matches board' : rel > 0 ? `${rel.toFixed(1)}° past the board` : `${(-rel).toFixed(1)}° less than board`}`;
+    $('sG').textContent = `${(d.latA/G).toFixed(2)} g`;
+    $('sF').textContent = metric ? `${d.F.toFixed(0)} N sideways` : `${(d.F/4.44822).toFixed(0)} lbf sideways`;
+
+    let status, cls, edge = '';
+    if (p.tilt >= p.scrape) { status = 'Rail scrape'; cls = 'b-bad'; edge = 'The rail/footpad edge touches the ground at this tilt'; }
+    else if (vms > d.vmax) { status = 'Sliding out'; cls = 'b-bad'; edge = 'Too fast for this radius at this grip'; }
+    else if (p.tilt > g.treadLimit) { status = 'On sidewall'; cls = 'b-warn'; edge = `Past the edge of the tread (~${g.treadLimit.toFixed(0)}°)`; }
+    else if (vms > 0.85*d.vmax) { status = 'Near grip limit'; cls = 'b-warn'; edge = `${Math.round(vms/d.vmax*100)}% of grip used`; }
+    else if (Math.abs(rel) > 15 && vms > 1) { status = rel > 0 ? 'Big lean, tight carve' : 'Upright, slow carve'; cls = 'b-warn'; edge = `${Math.round(vms/d.vmax*100)}% of grip used`; }
+    else { status = 'Holding the carve'; cls = 'b-good'; edge = `${Math.round(vms/Math.max(d.vmax,1e-6)*100)}% of grip used`; }
+    $('sStatus').innerHTML = `<span class="badge ${cls}">${status}</span>`;
+    $('sEdge').textContent = edge;
+
+    drawTop(p, g, d);
+    drawRear(p, g, d);
+    drawCurve(p);
+    table(p);
+  }
+
+  // ---------- canvas helpers ----------
+  function prep(c) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = parseInt(c.getAttribute('height'));
+    c.width = w*dpr; c.height = h*dpr; c.style.height = h + 'px';
+    const x = c.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
+    x.clearRect(0,0,w,h);
+    return [x, w, h];
+  }
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  function drawTop(p, g, d) {
+    const [x, w, h] = prep($('cTop'));
+    const R = g.R;
+    const span = Math.max(R*2.3, 3);
+    const s = Math.min(w, h) / span;
+    const cx = w/2, cy = h/2;
+    // grid: 1 m or 5 ft
+    const step = metric ? (span > 30 ? 5 : 1) : (span > 30 ? 5*0.3048*2 : 5*0.3048);
+    x.strokeStyle = '#1d222c'; x.lineWidth = 1;
+    for (let gx = cx % (step*s); gx < w; gx += step*s) { x.beginPath(); x.moveTo(gx,0); x.lineTo(gx,h); x.stroke(); }
+    for (let gy = cy % (step*s); gy < h; gy += step*s) { x.beginPath(); x.moveTo(0,gy); x.lineTo(w,gy); x.stroke(); }
+
+    // path circle
+    x.strokeStyle = css('--accent'); x.lineWidth = 2.5; x.setLineDash([]);
+    x.beginPath(); x.arc(cx, cy, R*s, 0, Math.PI*2); x.stroke();
+    // apex
+    x.fillStyle = css('--accent2'); x.beginPath(); x.arc(cx, cy, 4, 0, Math.PI*2); x.fill();
+    x.fillStyle = css('--muted'); x.font = '12px system-ui'; x.fillText('turn centre', cx+7, cy-6);
+    // radius line
+    const ang = -Math.PI/4;
+    const bx = cx + R*s*Math.cos(ang), by = cy + R*s*Math.sin(ang);
+    x.strokeStyle = css('--accent2'); x.setLineDash([5,4]); x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(cx,cy); x.lineTo(bx,by); x.stroke(); x.setLineDash([]);
+    x.fillStyle = css('--text'); x.font = '600 13px system-ui';
+    x.fillText(`R = ${fmtLen(R)}`, cx - 30, cy + 22);
+
+    // board, tangent to the circle
+    const L = 0.74 * s, W = 0.24 * s; // ~29" x 9.5"
+    x.save(); x.translate(bx, by); x.rotate(ang + Math.PI/2);
+    x.fillStyle = '#2d3340'; x.strokeStyle = '#596173'; x.lineWidth = 1;
+    roundRect(x, -L/2, -W/2, L, W, Math.min(W/2, 8)); x.fill(); x.stroke();
+    x.fillStyle = '#111'; const tl = (p.tireD*IN)*s*0.9, tw = (p.tireW*IN)*s;
+    roundRect(x, -tl/2, -tw/2, tl, tw, 3); x.fill();
+    // CoM shift toward centre
+    const sh = Math.min(d.shift, R * 0.95) * s;   // cap: CoM can't pass the turn centre
+    x.fillStyle = css('--good'); x.beginPath(); x.arc(0, sh, 5, 0, Math.PI*2); x.fill(); // local +y points at the turn centre
+    x.restore();
+
+    x.fillStyle = css('--muted'); x.font = '12px system-ui';
+    x.fillText(`grid = ${metric ? step + ' m' : (step/0.3048).toFixed(0) + ' ft'}   ● green = rider centre of mass (over the ground)`, 10, h - 10);
+  }
+
+  function drawRear(p, g, d) {
+    const [x, w, h] = prep($('cRear'));
+    const groundY = h - 40;
+    const th = g.th;
+    const sign = p.stance ? -1 : 1; // direction the turn centre is (right = +)
+    const Hfig = p.height/2.54 + p.deck + 4;              // inches, top of head above ground (upright)
+    const phi0 = d.phi;
+    const sV = (h - 80) / (Hfig * Math.max(Math.cos(phi0), 0.35) + 6);
+    const sH = (w * 0.62) / (Hfig * Math.sin(phi0) + 14);
+    const s = Math.min(sV, sH);                            // px per inch
+    const cx = sign > 0 ? w * 0.28 : w * 0.72;
+
+    // ground
+    x.strokeStyle = '#3a4150'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(0, groundY); x.lineTo(w, groundY); x.stroke();
+
+    // tire cross section: torus tube + tread arc. Coordinates in inches, origin at contact patch.
+    // Tube centre T sits ρ straight above the contact point; axle centre O = T + a along the wheel plane (up, tilted).
+    const rho = g.rho, a = g.a;
+    const wpUp = [ sign*Math.sin(th), Math.cos(th) ];
+    const T = [0, rho];
+    const O = [T[0] + a*wpUp[0], T[1] + a*wpUp[1]];
+    const toS = pt => [cx + pt[0]*s, groundY - pt[1]*s];
+
+    // Draw tire as polygon: the tread arc + sidewalls around O
+    const half = p.tireW/2;
+    const pts = [];
+    const lim = Math.min(Math.asin(Math.min(half/rho,1)), Math.PI/2);
+    const N = 30;
+    // bottom tread arc (around T) and top tread arc (around T' = O + a*wpUp)
+    const Tt = [O[0] + a*wpUp[0], O[1] + a*wpUp[1]];
+    const axU = [Math.cos(th)*sign, -Math.sin(th)];
+    for (let i = 0; i <= N; i++) {               // bottom arc
+      const t = -lim + 2*lim*i/N;
+      pts.push([T[0] + rho*( Math.sin(t)*axU[0] - Math.cos(t)*wpUp[0]), T[1] + rho*( Math.sin(t)*axU[1] - Math.cos(t)*wpUp[1])]);
+    }
+    for (let i = 0; i <= N; i++) {               // top arc
+      const t = lim - 2*lim*i/N;
+      pts.push([Tt[0] + rho*( Math.sin(t)*axU[0] + Math.cos(t)*wpUp[0]), Tt[1] + rho*( Math.sin(t)*axU[1] + Math.cos(t)*wpUp[1])]);
+    }
+    x.fillStyle = '#0a0a0a'; x.strokeStyle = '#555c6a'; x.lineWidth = 1.5;
+    x.beginPath(); pts.forEach((pt,i) => { const q = toS(pt); i ? x.lineTo(q[0],q[1]) : x.moveTo(q[0],q[1]); }); x.closePath(); x.fill(); x.stroke();
+    // hub
+    const Os = toS(O);
+    x.fillStyle = '#444b59'; x.beginPath(); x.arc(Os[0], Os[1], 2.2*s, 0, Math.PI*2); x.fill();
+
+    // deck (tilted, centred on axle, ~9.5" wide, sitting deck-height above ground at rest)
+    const deckOff = p.deck - p.tireD/2;
+    const Dc = [O[0] + deckOff*wpUp[0], O[1] + deckOff*wpUp[1]];
+    const dw = 4.75;
+    const d1 = toS([Dc[0] - dw*axU[0], Dc[1] - dw*axU[1]]), d2 = toS([Dc[0] + dw*axU[0], Dc[1] + dw*axU[1]]);
+    x.strokeStyle = '#8a93a6'; x.lineWidth = 0.9*s; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(d1[0], d1[1]); x.lineTo(d2[0], d2[1]); x.stroke(); x.lineCap = 'butt';
+
+    // axle line extended toward the cone tip
+    x.strokeStyle = css('--accent2'); x.setLineDash([6,5]); x.lineWidth = 1.5;
+    const far = toS([O[0] + 400*axU[0], O[1] + 400*axU[1]]);
+    x.beginPath(); x.moveTo(Os[0], Os[1]); x.lineTo(far[0], far[1]); x.stroke(); x.setLineDash([]);
+    const apexScreenX = cx + sign*g.Rideal/IN*s;
+    x.fillStyle = css('--accent2'); x.font = '12px system-ui';
+    if (apexScreenX > 0 && apexScreenX < w) { x.beginPath(); x.arc(apexScreenX, groundY, 4, 0, Math.PI*2); x.fill(); x.fillText('rigid-cone tip', apexScreenX - 36, groundY + 18); }
+    else { const ex = sign > 0 ? w - 150 : 10; x.fillText(`${sign>0?'→':'←'} rigid-cone tip ${fmtLen(g.Rideal)} away`, ex, groundY + 18); }
+
+    // rider: feet at deck, CoM along lean angle phi from contact patch
+    const phi = d.phi;
+    const lean = [sign*Math.sin(phi), Math.cos(phi)];
+    const Hin = p.height/2.54;
+    const foot = toS(Dc);
+    const at = hIn => toS([lean[0]*hIn, lean[1]*hIn]);     // point on the lean line, hIn inches from contact patch
+    const dk = p.deck;
+    const knee = at(dk + 0.28*Hin), hip = at(dk + 0.53*Hin), sh = at(dk + 0.82*Hin), head = at(dk + 0.93*Hin);
+    const armMid = dk + 0.64*Hin, perp = [lean[1], -lean[0]];
+    const armA = toS([lean[0]*armMid - perp[0]*9, lean[1]*armMid - perp[1]*9]);
+    const armB = toS([lean[0]*armMid + perp[0]*9, lean[1]*armMid + perp[1]*9]);
+    x.strokeStyle = '#c9ced8'; x.lineWidth = 3; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(foot[0], foot[1]); x.lineTo(knee[0], knee[1]); x.lineTo(hip[0], hip[1]); x.lineTo(sh[0], sh[1]); x.stroke();
+    x.beginPath(); x.moveTo(armA[0], armA[1]); x.lineTo(sh[0], sh[1]); x.lineTo(armB[0], armB[1]); x.stroke();
+    x.beginPath(); x.arc(head[0], head[1], 0.055*Hin*s, 0, Math.PI*2); x.stroke(); x.lineCap = 'butt';
+
+    // combined CoM
+    const com = toS([lean[0]*d.hCom/IN, lean[1]*d.hCom/IN]);
+    x.fillStyle = css('--good'); x.beginPath(); x.arc(com[0], com[1], 5, 0, Math.PI*2); x.fill();
+    // reference: vertical & lean line from contact
+    const cp = toS([0,0]);
+    x.strokeStyle = '#3a4150'; x.setLineDash([3,4]); x.lineWidth = 1;
+    x.beginPath(); x.moveTo(cp[0], cp[1]); x.lineTo(cp[0], 25); x.stroke();
+    x.strokeStyle = css('--good');
+    x.beginPath(); x.moveTo(cp[0], cp[1]); x.lineTo(com[0], com[1]); x.stroke(); x.setLineDash([]);
+
+    // labels
+    x.fillStyle = css('--text'); x.font = '600 13px system-ui';
+    x.fillText(`board tilt θ = ${deg(th).toFixed(1)}°`, 10, 20);
+    x.fillStyle = css('--good');
+    x.fillText(`body lean φ = ${deg(phi).toFixed(1)}°`, 10, 38);
+    x.fillStyle = css('--muted'); x.font = '12px system-ui';
+    x.fillText(`${p.stance ? 'heelside' : 'toeside'} · CoM height ${fmtIn(d.hCom/IN)} · ● combined centre of mass`, 10, 56);
+  }
+
+  function drawCurve(p) {
+    const [x, w, h] = prep($('cCurve'));
+    const padL = 52, padB = 30, padT = 12, padR = 14;
+    const aMin = 4, aMax = 45;
+    const toM = m => metric ? m : m/0.3048;
+    const yMax = toM(geom(p, aMin).R) * 1.05;
+    const X = a => padL + (a - aMin)/(aMax - aMin)*(w - padL - padR);
+    const Y = r => padT + (1 - Math.min(r, yMax)/yMax)*(h - padT - padB);
+    x.strokeStyle = '#1d222c'; x.fillStyle = css('--muted'); x.font = '11px system-ui';
+    for (let a = 5; a <= 45; a += 5) { x.beginPath(); x.moveTo(X(a), padT); x.lineTo(X(a), h-padB); x.stroke(); x.fillText(`${a}°`, X(a)-8, h-12); }
+    const yStep = niceStep(yMax/5);
+    for (let r = 0; r <= yMax; r += yStep) { x.beginPath(); x.moveTo(padL, Y(r)); x.lineTo(w-padR, Y(r)); x.stroke(); x.fillText(`${r.toFixed(0)} ${metric?'m':'ft'}`, 6, Y(r)+4); }
+    // scrape zone
+    x.fillStyle = 'rgba(255,93,93,.08)'; x.fillRect(X(p.scrape), padT, w-padR-X(p.scrape), h-padT-padB);
+    x.fillStyle = css('--bad'); x.fillText('rail scrape', X(p.scrape)+4, padT+12);
+    // curve
+    x.strokeStyle = css('--accent'); x.lineWidth = 2.2; x.beginPath();
+    for (let a = aMin; a <= aMax; a += 0.25) { const r = toM(geom(p, a).R); const px = X(a), py = Y(r); a === aMin ? x.moveTo(px,py) : x.lineTo(px,py); }
+    x.stroke();
+    // marker
+    const cr = toM(geom(p, p.tilt).R);
+    x.fillStyle = css('--accent'); x.beginPath(); x.arc(X(p.tilt), Y(cr), 5, 0, Math.PI*2); x.fill();
+    x.fillStyle = css('--text'); x.font = '600 12px system-ui';
+    x.fillText(`${p.tilt.toFixed(1)}° → ${cr.toFixed(1)} ${metric?'m':'ft'}`, X(p.tilt)+8, Y(cr)-8);
+  }
+
+  function table(p) {
+    const angles = [5,10,15,20,25,30,35,40];
+    const near = angles.reduce((b,a) => Math.abs(a-p.tilt) < Math.abs(b-p.tilt) ? a : b);
+    $('tbl').querySelector('thead').innerHTML =
+      `<tr><th>Tilt</th><th>Rigid-cone R</th><th>Real R (est.)</th><th>Circle dia.</th><th>Natural speed</th><th>Grip-limit speed</th><th>Lean @ ${fmtSpd(p.speed*MPH)}</th></tr>`;
+    $('tbl').querySelector('tbody').innerHTML = angles.map(a => {
+      const g = geom(p, a), d = dyn(p, g, p.speed*MPH);
+      const c = [a === near ? 'cur' : '', a >= p.scrape ? 'scrape' : ''].join(' ');
+      return `<tr class="${c}"><td>${a}°${a >= p.scrape ? ' ⚠' : ''}</td><td>${fmtLen(g.Rideal,2)}</td><td>${fmtLen(g.R)}</td><td>${fmtLen(2*g.R)}</td><td>${fmtSpd(d.vbal)}</td><td>${fmtSpd(d.vmax)}</td><td>${deg(d.phi).toFixed(1)}°</td></tr>`;
+    }).join('');
+  }
+
+  function niceStep(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v/p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; }
+  function roundRect(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X+r,Y); x.arcTo(X+W,Y,X+W,Y+H,r); x.arcTo(X+W,Y+H,X,Y+H,r); x.arcTo(X,Y+H,X,Y,r); x.arcTo(X,Y,X+W,Y,r); x.closePath(); }
+
+  ids.forEach(i => el[i].addEventListener('input', update));
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>
